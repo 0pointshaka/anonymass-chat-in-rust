@@ -1,0 +1,12 @@
+[package]
+name = "anonchat"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aes-gcm = "0.10"
+hmac = "0.12"
+rand = "0.8"
+rpassword = "7"
+sha2 = "0.10"
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }

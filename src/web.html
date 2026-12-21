@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>anonchat</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+         background:#313338; color:#dbdee1; height:100dvh; display:flex; flex-direction:column; }
+  .hidden { display:none !important; }
+  .center { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; }
+  .card { width:100%; max-width:420px; text-align:center; }
+  h1 { font-size:36px; margin:0 0 4px; }
+  h2 { font-size:20px; margin:0 0 8px; font-weight:600; }
+  .muted { color:#949ba4; font-size:14px; }
+  .err { color:#f23f42; font-size:14px; min-height:20px; margin:6px 0; }
+  label { display:block; text-align:left; font-size:14px; margin:14px 0 6px; }
+  input[type=text], input[type=password], select {
+    width:100%; padding:12px; border:none; border-radius:8px; background:#1e1f22;
+    color:#dbdee1; font-size:16px; }
+  .row { display:flex; gap:8px; }
+  .row input { flex:1; }
+  button { border:none; border-radius:8px; padding:12px 16px; font-size:16px;
+           background:#383a40; color:#dbdee1; cursor:pointer; }
+  button.primary { background:#5865f2; color:#fff; width:100%; margin-top:18px; font-weight:600; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:16px; font-size:15px; }
+  .check input { width:20px; height:20px; }
+  /* チャット画面 */
+  #chat { flex:1; display:flex; min-height:0; }
+  #sidebar { width:200px; background:#1e1f22; padding:12px; overflow:auto; flex-shrink:0; }
+  #sidebar h3 { color:#949ba4; font-size:13px; margin:0 0 10px; text-transform:uppercase; }
+  .member { padding:5px 2px; font-size:15px; word-break:break-all; }
+  .dot { color:#23a55a; }
+  .admin-btns button { padding:4px 8px; font-size:12px; margin:2px 2px 6px 16px; }
+  #main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #topbar { background:#1e1f22; padding:10px 14px; display:flex; align-items:center; gap:10px; }
+  #topbar .title { font-weight:700; font-size:17px; }
+  #topbar select { width:auto; padding:6px; font-size:14px; margin-left:auto; }
+  #messages { flex:1; overflow:auto; padding:14px; }
+  .msg { margin:0 0 10px; line-height:1.45; word-break:break-word; }
+  .msg .author { font-weight:700; color:#8b9cf9; margin-right:8px; }
+  .msg .author.admin { color:#f0b232; }
+  .sys { color:#949ba4; font-size:13px; font-style:italic; margin:0 0 8px; }
+  #inputbar { display:flex; gap:8px; padding:10px; background:#313338;
+              padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+  #inputbar input[type=text] { flex:1; background:#383a40; }
+  #sendBtn { background:#5865f2; color:#fff; font-weight:600; }
+  #menuBtn { display:none; }
+  @media (max-width:640px) {
+    #sidebar { position:fixed; top:0; bottom:0; left:0; z-index:10; transform:translateX(-100%);
+               transition:transform .2s; width:230px; }
+    #sidebar.open { transform:none; box-shadow:4px 0 18px rgba(0,0,0,.5); }
+    #menuBtn { display:block; padding:8px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- アカウント作成 -->
+<div id="accountScreen" class="center">
+  <div class="card">
+    <h1>anonchat</h1>
+    <h2 data-i18n="createAccount"></h2>
+    <p class="muted" data-i18n="accountNote"></p>
+    <label data-i18n="language"></label>
+    <select id="langSelect">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+      <option value="zh">简体中文</option>
+    </select>
+    <label>ID</label>
+    <div class="row">
+      <input type="text" id="idInput" autocomplete="off" autocapitalize="none">
+      <button id="randomBtn" data-i18n="random"></button>
+    </div>
+    <p class="muted" data-i18n="idRule"></p>
+    <p class="err" id="accountErr"></p>
+    <button class="primary" id="createBtn" data-i18n="create"></button>
+  </div>
+</div>
+
+<!-- ログイン（部屋設定） -->
+<div id="loginScreen" class="center hidden">
+  <div class="card">
+    <h1>anonchat</h1>
+    <p><span data-i18n="yourId"></span>: <b id="yourId"></b></p>
+    <button id="changeAccountBtn" data-i18n="changeAccount"></button>
+    <label data-i18n="roomPassword"></label>
+    <input type="password" id="roomPw">
+    <p class="muted" data-i18n="roomPwNote"></p>
+    <label data-i18n="connectTarget"></label>
+    <input type="text" id="targetInput" placeholder="192.168.1.10:5555" autocomplete="off" autocapitalize="none">
+    <div class="check"><input type="checkbox" id="adminCheck"><span data-i18n="admin"></span></div>
+    <div id="adminFields" class="hidden">
+      <label data-i18n="adminPassword"></label>
+      <input type="password" id="adminPw">
+    </div>
+    <p class="err" id="loginErr"></p>
+    <button class="primary" id="startBtn" data-i18n="start"></button>
+  </div>
+</div>
+
+<!-- チャット -->
+<div id="chatScreen" class="hidden" style="flex:1;display:flex;flex-direction:column;min-height:0">
+  <div id="topbar">
+    <button id="menuBtn">☰</button>
+    <span class="title"># anonchat</span>
+    <span class="muted" id="meLabel"></span>
+    <select id="langSelect2">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+      <option value="zh">简体中文</option>
+    </select>
+  </div>
+  <div id="chat">
+    <div id="sidebar">
+      <h3 data-i18n="members"></h3>
+      <div id="memberList"></div>
+      <div id="bannedBox"></div>
+    </div>
+    <div id="main">
+      <div id="messages"></div>
+      <div id="inputbar">
+        <label class="check hidden" id="announceWrap" style="margin:0">
+          <input type="checkbox" id="announceCheck"><span data-i18n="announce"></span>
+        </label>
+        <input type="text" id="msgInput">
+        <button id="sendBtn" data-i18n="send"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const I18N = {
+  ja: { createAccount:"アカウント作成", accountNote:"メールアドレスも電話番号もいりません。IDを決めるだけです。",
+    language:"言語", random:"ランダム生成",
+    idRule:"IDは2〜32文字、半角英数字（a-z A-Z 0-9）のみ使えます。記号や日本語は使えません。",
+    idError:"IDは2〜32文字の半角英数字のみです", create:"アカウントを作成", changeAccount:"アカウントを変更",
+    yourId:"あなたのID", roomPassword:"部屋のパスワード",
+    roomPwNote:"全員で同じパスワードを使います（暗号化の鍵になります）",
+    connectTarget:"接続先（任意）", admin:"管理者として入る", adminPassword:"管理者パスワード",
+    start:"チャットを始める", members:"メンバー", you:"あなた", announce:"お知らせ", send:"送信",
+    msgHint:"メッセージを入力…", errRoomPw:"部屋のパスワードを入れてください",
+    connecting:"接続中…", disconnected:"接続が切れました。再読み込みしてください。",
+    ban:"BAN", timeout:"タイムアウト", kick:"キック", unban:"解除", banned:"BAN中",
+    timeoutPrompt:"何分タイムアウトしますか？" },
+  en: { createAccount:"Create account", accountNote:"No email address or phone number needed. Just pick an ID.",
+    language:"Language", random:"Random",
+    idRule:"ID must be 2-32 characters, letters and digits only (a-z A-Z 0-9). No symbols.",
+    idError:"ID must be 2-32 characters, letters and digits only", create:"Create account",
+    changeAccount:"Change account", yourId:"Your ID", roomPassword:"Room password",
+    roomPwNote:"Everyone uses the same password (it becomes the encryption key)",
+    connectTarget:"Connect to (optional)", admin:"Join as admin", adminPassword:"Admin password",
+    start:"Start chatting", members:"Members", you:"you", announce:"Announce", send:"Send",
+    msgHint:"Type a message…", errRoomPw:"Please enter the room password",
+    connecting:"Connecting…", disconnected:"Disconnected. Please reload.",
+    ban:"BAN", timeout:"Timeout", kick:"Kick", unban:"Unban", banned:"Banned",
+    timeoutPrompt:"Timeout for how many minutes?" },
+  zh: { createAccount:"创建账号", accountNote:"不需要邮箱和电话号码，只需选一个ID。",
+    language:"语言", random:"随机生成",
+    idRule:"ID为2到32个字符，只能使用半角英文字母和数字（a-z A-Z 0-9），不能使用符号。",
+    idError:"ID必须是2到32个字符的半角英文字母和数字", create:"创建账号", changeAccount:"更改账号",
+    yourId:"你的ID", roomPassword:"房间密码", roomPwNote:"所有人使用同一个密码（它会成为加密密钥）",
+    connectTarget:"连接对象（可选）", admin:"以管理员身份加入", adminPassword:"管理员密码",
+    start:"开始聊天", members:"成员", you:"你", announce:"公告", send:"发送",
+    msgHint:"输入消息…", errRoomPw:"请输入房间密码",
+    connecting:"连接中…", disconnected:"连接已断开，请重新加载。",
+    ban:"封禁", timeout:"禁言", kick:"踢出", unban:"解封", banned:"已封禁",
+    timeoutPrompt:"禁言多少分钟？" }
+};
+let lang = localStorage.getItem("anonchat-lang") || "ja";
+let myId = localStorage.getItem("anonchat-id") || "";
+let ws = null, isAdmin = false;
+const $ = id => document.getElementById(id);
+const t = () => I18N[lang];
+const validId = id => /^[A-Za-z0-9]{2,32}$/.test(id);
+
+function applyLang() {
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const k = el.getAttribute("data-i18n");
+    if (t()[k]) el.textContent = t()[k];
+  });
+  $("msgInput").placeholder = t().msgHint;
+  $("langSelect").value = lang;
+  $("langSelect2").value = lang;
+  localStorage.setItem("anonchat-lang", lang);
+}
+function show(screen) {
+  ["accountScreen","loginScreen","chatScreen"].forEach(s =>
+    $(s).classList.toggle("hidden", s !== screen));
+}
+$("langSelect").onchange = e => { lang = e.target.value; applyLang(); };
+$("langSelect2").onchange = e => { lang = e.target.value; applyLang(); };
+$("randomBtn").onclick = () => {
+  const c = "abcdefghijklmnopqrstuvwxyz0123456789";
+  $("idInput").value = Array.from({length:8}, () => c[Math.floor(Math.random()*c.length)]).join("");
+  $("accountErr").textContent = "";
+};
+$("idInput").oninput = () => {
+  const v = $("idInput").value;
+  $("accountErr").textContent = (v && !validId(v)) ? t().idError : "";
+};
+$("createBtn").onclick = () => {
+  const v = $("idInput").value.trim();
+  if (!validId(v)) { $("accountErr").textContent = t().idError; return; }
+  myId = v;
+  localStorage.setItem("anonchat-id", myId);
+  $("yourId").textContent = myId;
+  show("loginScreen");
+};
+$("changeAccountBtn").onclick = () => { $("idInput").value = myId; show("accountScreen"); };
+$("adminCheck").onchange = e => $("adminFields").classList.toggle("hidden", !e.target.checked);
+$("menuBtn").onclick = () => $("sidebar").classList.toggle("open");
+
+function addSystem(text) {
+  const d = document.createElement("div"); d.className = "sys"; d.textContent = text;
+  $("messages").appendChild(d); scrollDown();
+}
+function addMsg(author, admin, text, announce) {
+  const d = document.createElement("div"); d.className = "msg";
+  const a = document.createElement("span");
+  a.className = "author" + (admin ? " admin" : "");
+  a.textContent = (announce ? "[" + t().announce + "] " : "") + (admin ? "[管理者] " : "") + author;
+  const b = document.createElement("span"); b.textContent = text;
+  d.appendChild(a); d.appendChild(b);
+  $("messages").appendChild(d); scrollDown();
+}
+function scrollDown() { const m = $("messages"); m.scrollTop = m.scrollHeight; }
+
+function renderMembers(members, banned) {
+  const list = $("memberList"); list.innerHTML = "";
+  const me = document.createElement("div"); me.className = "member";
+  me.innerHTML = '<span class="dot">●</span> ';
+  me.appendChild(document.createTextNode((isAdmin ? "[管理者] " : "") + myId + " (" + t().you + ")"));
+  list.appendChild(me);
+  members.forEach(m => {
+    if (m.name === myId) return;
+    const d = document.createElement("div"); d.className = "member";
+    d.innerHTML = '<span class="dot">●</span> ';
+    d.appendChild(document.createTextNode((m.admin ? "[管理者] " : "") + m.name));
+    list.appendChild(d);
+    if (isAdmin) {
+      const btns = document.createElement("div"); btns.className = "admin-btns";
+      const mk = (label, fn) => { const b = document.createElement("button");
+        b.textContent = label; b.onclick = fn; btns.appendChild(b); };
+      mk(t().ban, () => sendCmd("/ban " + m.name));
+      mk(t().timeout, () => { const min = prompt(t().timeoutPrompt, "5");
+        if (min) sendCmd("/timeout " + m.name + " " + min); });
+      mk(t().kick, () => sendCmd("/kick " + m.name));
+      list.appendChild(btns);
+    }
+  });
+  const box = $("bannedBox"); box.innerHTML = "";
+  if (isAdmin && banned && banned.length) {
+    const h = document.createElement("h3"); h.textContent = t().banned; box.appendChild(h);
+    banned.forEach(name => {
+      const d = document.createElement("div"); d.className = "member";
+      d.style.color = "#f23f42"; d.textContent = name;
+      const b = document.createElement("button"); b.textContent = t().unban;
+      b.style.cssText = "padding:4px 8px;font-size:12px;margin-left:8px";
+      b.onclick = () => sendCmd("/unban " + name);
+      d.appendChild(b); box.appendChild(d);
+    });
+  }
+}
+function sendCmd(text) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({type:"chat", text}));
+}
+function sendMsg() {
+  const v = $("msgInput").value.trim();
+  if (!v) return;
+  const line = ($("announceCheck").checked && !v.startsWith("/")) ? "/announce " + v : v;
+  sendCmd(line);
+  $("msgInput").value = "";
+}
+$("sendBtn").onclick = sendMsg;
+$("msgInput").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
+
+$("startBtn").onclick = () => {
+  const pw = $("roomPw").value;
+  if (!pw) { $("loginErr").textContent = t().errRoomPw; return; }
+  $("loginErr").textContent = "";
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const base = location.pathname.replace(/\/?$/, "");
+  ws = new WebSocket(proto + "//" + location.host + base + "/ws");
+  ws.onopen = () => ws.send(JSON.stringify({
+    type: "join", id: myId, lang: lang, password: pw,
+    target: $("targetInput").value.trim(),
+    admin: $("adminCheck").checked, adminPassword: $("adminPw").value
+  }));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "joined") {
+      isAdmin = !!m.admin;
+      $("meLabel").textContent = myId;
+      $("announceWrap").classList.toggle("hidden", !isAdmin);
+      show("chatScreen");
+      addSystem(t().connecting);
+    } else if (m.type === "msg") addMsg(m.author, m.admin, m.text, m.announce);
+    else if (m.type === "system") addSystem(m.text);
+    else if (m.type === "members") renderMembers(m.members, m.banned);
+    else if (m.type === "error") { $("loginErr").textContent = m.text; show("loginScreen"); }
+  };
+  ws.onclose = () => { if (!$("chatScreen").classList.contains("hidden")) addSystem(t().disconnected); };
+};
+
+applyLang();
+if (validId(myId)) { $("yourId").textContent = myId; $("idInput").value = myId; show("loginScreen"); }
+else show("accountScreen");
+</script>
+</body>
+</html>
